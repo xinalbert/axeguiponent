@@ -1,0 +1,15 @@
+[package]
+name = "axeguiponent"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Reusable tab bars, command palettes, and status bars for egui applications"
+readme = "README.md"
+repository = "https://github.com/xinalbert/axeguiponent"
+
+[dependencies]
+egui = "0.37.0"
+
+[workspace]
+members = ["examples/gallery"]
+default-members = ["."]
