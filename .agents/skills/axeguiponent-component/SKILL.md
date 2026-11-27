@@ -14,3 +14,5 @@ description: 为 axeguiponent 新增或扩展 egui 组件，设计公开 API、�
 5. 核对兼容性。新增预期会扩展的配置结构体优先提供构造器和私有字段。准备扩展的事件枚举可在引入时标记 `#[non_exhaustive]`。给现有公开结构体增加字段、给现有事件枚举增加变体或补加 `#[non_exhaustive]`，都要同时检查已有构造与模式匹配。
 
 命令面板先处理本次输入，再让宿主生成有序候选，最后解析提交目标。长列表先限制可见区内的绘制范围，并单独检查数据准备开销。涉及交互的改动按[验证技能](../axeguiponent-verification/SKILL.md)复核。
+
+接入第三方 crate 时先查[组件目录](../../../docs/benchmark-grounded-method-research/egui-components/report.md)。确认发布版本与当前 egui 使用同一 minor，再按已有的 `integrations` 模块提供可选 feature。通用外观和行为留在本库，上游的特定渲染与布局能力可经模块内的 `upstream` 使用。
