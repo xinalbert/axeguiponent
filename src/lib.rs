@@ -6,6 +6,15 @@ mod command_palette;
 mod status_bar;
 mod tab_bar;
 
+#[cfg(any(
+    feature = "json",
+    feature = "plot",
+    feature = "table",
+    feature = "toast",
+    feature = "tree"
+))]
+pub mod integrations;
+
 pub use command_palette::{
     CommandPalette, CommandPaletteEvent, CommandPaletteState, CommandPaletteStyle, PaletteItem,
 };

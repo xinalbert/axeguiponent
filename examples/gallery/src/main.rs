@@ -4,7 +4,22 @@ use axeguiponent::{
 };
 use eframe::egui::{self, Id, Key, KeyboardShortcut, Modifiers, Theme, Ui};
 
+mod integrations;
+
+use integrations::Integrations;
+
 const OPEN_PALETTE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::K);
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Page {
+    #[default]
+    Workbench,
+    Table,
+    Plot,
+    Json,
+    Tree,
+    Toast,
+}
 
 struct Tab {
     id: u32,
@@ -30,6 +45,8 @@ struct Gallery {
     active: Option<u32>,
     next_tab: u32,
     palette: Option<CommandPaletteState>,
+    page: Page,
+    integrations: Integrations,
 }
 
 impl Default for Gallery {
@@ -50,6 +67,8 @@ impl Default for Gallery {
             active: Some(1),
             next_tab: 3,
             palette: None,
+            page: Page::default(),
+            integrations: Integrations::default(),
         }
     }
 }
@@ -140,15 +159,21 @@ impl eframe::App for Gallery {
             self.open_palette();
         }
 
-        egui::Panel::top("gallery.top").show(ui, |ui| self.show_tabs(ui));
         egui::Panel::bottom("gallery.bottom").show(ui, |ui| {
-            let count = format!("{} open tabs", self.tabs.len());
+            let status = match self.page {
+                Page::Workbench => format!("{} open tabs", self.tabs.len()),
+                Page::Table => "egui_table".into(),
+                Page::Plot => "egui_plot".into(),
+                Page::Json => "egui_json_tree".into(),
+                Page::Tree => "egui_ltreeview".into(),
+                Page::Toast => "egui-toast".into(),
+            };
             let shortcut = ui.ctx().format_shortcut(&OPEN_PALETTE);
             let palette_label = format!("Command Palette ({shortcut})");
             if StatusBar::new(Id::unique("gallery.status"))
                 .show(
                     ui,
-                    &[StatusItem::text(&count)],
+                    &[StatusItem::text(&status)],
                     &[StatusItem::button(&palette_label, ())],
                 )
                 .is_some()
@@ -156,28 +181,66 @@ impl eframe::App for Gallery {
                 self.open_palette();
             }
         });
-        egui::CentralPanel::default().show(ui, |ui| {
-            if let Some(tab) = self.tabs.iter().find(|tab| Some(tab.id) == self.active) {
-                ui.heading(&tab.title);
-                if tab.dirty {
-                    ui.label("Unsaved changes");
+        egui::Panel::left("gallery.navigation")
+            .exact_size(150.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(ui.visuals().faint_bg_color)
+                    .inner_margin(12.0),
+            )
+            .show(ui, |ui| {
+                ui.heading("Components");
+                ui.add_space(8.0);
+                for (page, title) in [
+                    (Page::Workbench, "Workbench"),
+                    (Page::Table, "Data table"),
+                    (Page::Plot, "Charts"),
+                    (Page::Json, "JSON inspector"),
+                    (Page::Tree, "File tree"),
+                    (Page::Toast, "Notifications"),
+                ] {
+                    ui.selectable_value(&mut self.page, page, title);
                 }
-            } else {
-                ui.label("Open a tab with the + button or the command palette.");
-            }
-        });
+            });
+        egui::CentralPanel::default()
+            .frame(egui::Frame::central_panel(ui.style()).inner_margin(20.0))
+            .show(ui, |ui| match self.page {
+                Page::Workbench => {
+                    self.show_tabs(ui);
+                    ui.separator();
+                    if let Some(tab) = self.tabs.iter().find(|tab| Some(tab.id) == self.active) {
+                        ui.heading(&tab.title);
+                        if tab.dirty {
+                            ui.label("Unsaved changes");
+                        }
+                    } else {
+                        ui.label("Open a tab with the + button or the command palette.");
+                    }
+                }
+                Page::Table => self.integrations.show_table(ui),
+                Page::Plot => self.integrations.show_plot(ui),
+                Page::Json => self.integrations.show_json(ui),
+                Page::Tree => self.integrations.show_tree(ui),
+                Page::Toast => self.integrations.show_toast_demo(ui),
+            });
+        self.integrations.show_notifications(ui);
         self.show_palette(&ctx);
     }
 }
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([760.0, 460.0]),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([920.0, 570.0])
+            .with_min_inner_size([430.0, 320.0]),
         ..Default::default()
     };
     eframe::run_native(
         "axeguiponent Gallery",
         options,
-        Box::new(|_| Ok(Box::new(Gallery::default()))),
+        Box::new(|cc| {
+            integrations::configure_theme(&cc.egui_ctx);
+            Ok(Box::new(Gallery::default()))
+        }),
     )
 }

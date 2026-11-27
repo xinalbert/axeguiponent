@@ -6,5 +6,6 @@ rust-version = "1.95"
 publish = false
 
 [dependencies]
-axeguiponent = { path = "../.." }
+axeguiponent = { path = "../..", features = ["json", "plot", "table", "toast", "tree"] }
 eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+serde_json = "1"

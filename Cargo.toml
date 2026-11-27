@@ -3,12 +3,28 @@ name = "axeguiponent"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
-description = "Reusable tab bars, command palettes, and status bars for egui applications"
+description = "Reusable desktop components and optional integrations for egui"
 readme = "README.md"
 repository = "https://github.com/xinalbert/axeguiponent"
 
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = []
+table = ["dep:egui_table"]
+plot = ["dep:egui_plot"]
+json = ["dep:egui_json_tree"]
+tree = ["dep:egui_ltreeview"]
+toast = ["dep:egui-toast"]
+
 [dependencies]
 egui = "0.37.0"
+egui-toast = { version = "0.23.0", optional = true }
+egui_json_tree = { version = "0.18.0", optional = true }
+egui_ltreeview = { version = "0.10.0", optional = true }
+egui_plot = { version = "0.38.0", optional = true }
+egui_table = { version = "0.11.0", optional = true }
 
 [workspace]
 members = ["examples/gallery"]

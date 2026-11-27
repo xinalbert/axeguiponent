@@ -198,3 +198,131 @@ fn status_bar_only_emits_actions_for_clickable_items() {
     assert_eq!(frame(pointer(pos2(770.0, 15.0), true)), None);
     assert_eq!(frame(pointer(pos2(770.0, 15.0), false)), Some(28));
 }
+
+#[cfg(feature = "table")]
+#[test]
+fn data_table_requests_visible_cells_and_skips_empty_rows() {
+    use std::collections::HashSet;
+
+    use axeguiponent::integrations::table::{
+        DataTable, TableColumn,
+        upstream::{Table, TableState},
+    };
+
+    let ctx = Context::default();
+    let id = Id::unique("virtual_table");
+    let mut cells = HashSet::new();
+    for rows in [50_000, 0] {
+        cells.clear();
+        run_frame(&ctx, vec![], |ui| {
+            let table_id = Table::new().id_salt(id).get_id(ui);
+            DataTable::new(
+                id,
+                rows,
+                [
+                    TableColumn::new("ID", 100.0),
+                    TableColumn::new("Name", 200.0),
+                ],
+            )
+            .sticky_columns(1)
+            .show(ui, |ui, info| {
+                cells.insert((info.row_nr, info.col_nr));
+                ui.add(egui::Label::new("Visible cell").truncate());
+            });
+            let layout = TableState::load(ui.ctx(), table_id).expect("table layout");
+            assert_eq!(layout.col_widths[&Id::unique(0_usize)], 100.0);
+            assert_eq!(layout.col_widths[&Id::unique(1_usize)], 200.0);
+        });
+        if rows > 0 {
+            assert!(cells.contains(&(0, 0)));
+            assert!(cells.contains(&(0, 1)));
+            assert!(cells.iter().all(|(row, _)| *row < 50));
+        } else {
+            assert!(cells.is_empty());
+        }
+    }
+}
+
+#[cfg(feature = "tree")]
+#[test]
+fn file_tree_activates_the_selected_file_after_a_rename() {
+    use axeguiponent::integrations::tree::{Action, FileNode, FileTree, TreeViewState};
+
+    let ctx = Context::default();
+    let id = Id::unique("files");
+    let mut state = TreeViewState::default();
+    state.set_one_selected(42);
+    run_frame(&ctx, vec![], |ui| {
+        let files = [FileNode::file(42, "original.rs")];
+        let roots = [FileNode::directory(7, "src", &files).initially_open(true)];
+        FileTree::new(id)
+            .show(ui, &mut state, &roots)
+            .response
+            .request_focus();
+    });
+
+    let mut opened = Vec::new();
+    run_frame(&ctx, vec![key(Key::Enter)], |ui| {
+        let files = [
+            FileNode::file(43, "another.rs"),
+            FileNode::file(42, "renamed.rs"),
+        ];
+        // The state retains the user's choice after the initial render.
+        state.set_openness(7, true);
+        let roots = [FileNode::directory(7, "src", &files)];
+        for action in FileTree::new(id).show(ui, &mut state, &roots).inner {
+            if let Action::Activate(activation) = action {
+                opened.extend(activation.selected);
+            }
+        }
+    });
+    assert_eq!(opened, [42]);
+}
+
+#[cfg(feature = "toast")]
+#[test]
+fn timed_notifications_expire_and_errors_remain_visible() {
+    use axeguiponent::integrations::toast::{ToastKind, notification, notification_stack};
+    use egui::Shape;
+
+    fn text_position(shape: &Shape, value: &str) -> Option<Pos2> {
+        match shape {
+            Shape::Text(text) if text.galley.text() == value => {
+                Some(text.visual_bounding_rect().center())
+            }
+            Shape::Vec(shapes) => shapes.iter().find_map(|shape| text_position(shape, value)),
+            _ => None,
+        }
+    }
+
+    let ctx = Context::default();
+    let mut stack = notification_stack(Id::unique("test_notifications"));
+    stack
+        .add(notification(ToastKind::Info, "Information message"))
+        .add(notification(ToastKind::Error, "Error message"));
+    let mut render = |time, events| {
+        let mut input = input(events);
+        input.time = Some(time);
+        let output = ctx.run_ui(input, |ui| stack.show(ui));
+        let positions = ["Information message", "Error message", "Dismiss"].map(|value| {
+            output
+                .shapes
+                .iter()
+                .find_map(|shape| text_position(&shape.shape, value))
+        });
+        output.drop_without_applying_deltas();
+        positions
+    };
+    // Allow the areas to finish measuring before checking the visible labels.
+    render(0.0, vec![]);
+    let [info, error, _] = render(0.2, vec![]);
+    assert!(info.is_some() && error.is_some());
+
+    render(5.0, vec![]);
+    let [info, error, dismiss] = render(5.1, vec![]);
+    assert!(info.is_none() && error.is_some());
+    let dismiss = dismiss.expect("dismiss button for the remaining error");
+    render(5.2, pointer(dismiss, true));
+    render(5.3, pointer(dismiss, false));
+    assert!(render(5.4, vec![])[1].is_none());
+}
