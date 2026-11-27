@@ -35,3 +35,5 @@ cargo test --locked
 ```
 
 展示程序支持新增和关闭标签，以及通过底部按钮或 `Ctrl+K`（macOS 为 `⌘K`）打开命令面板。可以在命令面板中添加标签和切换浅色或深色主题。`cargo test` 默认运行组件库的无窗口测试。
+
+组件接口和扩展规则见[架构](docs/architecture.md)。仓库级协作指引、项目技能和完整验证命令见 [AGENTS.md](AGENTS.md)。
