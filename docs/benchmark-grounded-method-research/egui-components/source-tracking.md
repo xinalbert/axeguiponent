@@ -17,3 +17,9 @@
 | [egui_dnd](https://docs.rs/crate/egui_dnd/0.18.0)、[egui_code_editor](https://docs.rs/crate/egui_code_editor/0.5.0)、[egui_extras](https://docs.rs/crate/egui_extras/0.37.0) | 包资料 | Cargo 依赖索引 | 核对依赖版本。暂缓拖拽框架和编辑器，表格本轮采用 Wiki 中的 egui_table | egui 0.37 备选 |
 | [Cargo Features](https://doc.rust-lang.org/cargo/reference/features.html) | 官方规范 | 可选依赖、feature 合并 | 纳入 | 实现编译期开关与 CI 验证 |
 | 公开性能对比 | 检索 | `egui_table egui_plot egui_json_tree performance benchmark` | 未检索到共同数据及协议的对比 | 功能判断采用上游 API 与本地检验 |
+| [egui_form](https://docs.rs/crate/egui_form/0.11.0)、[egui_logger](https://docs.rs/crate/egui_logger/0.13.1)、[egui_material_icons](https://docs.rs/crate/egui_material_icons/0.9.0) | 发布包与源码 | Cargo 元数据、`Form::try_submit`、`Builder::init`、`font_insert` | 纳入候选，编译通过 | 表单提交、宿主日志配置和字体注册 |
+| [egui_flex](https://docs.rs/crate/egui_flex/0.9.0)、[egui_taffy](https://docs.rs/crate/egui_taffy/0.16.0) | 发布包与 API | Cargo 元数据、上游布局示例 | 纳入候选，编译通过 | 布局与网格 |
+| [egui-async](https://docs.rs/crate/egui-async/0.8.0)、[iconflow](https://docs.rs/crate/iconflow/2.1.0) | 发布包与说明 | crates.io 索引、运行时或字体注册说明 | 作为应用层备选，未做本轮编译验证 | Tokio 支持与可选图标包 |
+| [modern-egui](https://docs.rs/crate/modern-egui/0.2.3)、[egui-data-table](https://docs.rs/crate/egui-data-table/0.11.0)、[egui_hotkey](https://docs.rs/crate/egui_hotkey/0.2.0) | 发布包 | crates.io 正常依赖，`egui-data-table` 发布包 LICENSE | 暂缓直接接入，分别使用 egui 0.36、0.35 和 0.19 | 版本差距与许可核对 |
+| [egui 0.37](https://github.com/emilk/egui/releases/tag/0.37.0) | 上游发布与源码 | `Modal`、`RangeSlider` | 纳入 | 内置组件可覆盖确认框和范围选择 |
+| 本地兼容性检查 | 编译验证 | 临时 crate，`cargo +1.95.0 check --locked` 和 `cargo +1.95.0 tree --locked -i egui` | 11 个候选与现有 5 项集成在 macOS 共同编译通过 | 确认同一 egui 类型；交互和性能尚待验证 |

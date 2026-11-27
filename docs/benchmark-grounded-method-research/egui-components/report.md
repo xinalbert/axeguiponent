@@ -101,15 +101,20 @@ fn show_notifications(ui: &mut Ui, toasts: &mut Toasts, saved_this_frame: bool) 
 
 ## 后续候选
 
-表中的版本已经核对对 egui 的正常依赖。MSRV 已声明的候选单独标明，实际接入时再验证构建与交互。
+下表 11 个候选在临时 crate 中，与本库现有五项集成一起通过了 macOS 上的 Rust 1.95.0 `cargo check`。依赖图只有 egui 0.37.0。Markdown、文件选择器和日志候选关闭了默认 feature，Markdown 仍可调用文本渲染 API。验证覆盖编译与类型兼容性，实际交互、平台差异和性能需在接入时验证。
 
-| 用途 | 候选和许可证 | 建议的接入边界 |
+| 用途 | 已编译候选和许可证 | 建议的接入边界 |
 | --- | --- | --- |
-| 工作区停靠 | [egui_dock 0.22.0](https://docs.rs/crate/egui_dock/0.22.0)，MIT，Rust 1.95。 [egui_tiles 0.18.0](https://docs.rs/crate/egui_tiles/0.18.0)，MIT 或 Apache-2.0，Rust 1.95 | 编辑器式的多窗口停靠先评估 dock。需要自定义窗格行为和网格布局时先评估 tiles。 |
-| Markdown | [egui_commonmark 0.26.0](https://docs.rs/crate/egui_commonmark/0.26.0)，MIT 或 Apache-2.0，Rust 1.95 | 可选预览组件，调用方可持有渲染缓存。图片加载和链接打开策略取决于宿主。 |
-| 文件选择 | [egui-file-dialog 0.16.0](https://docs.rs/crate/egui-file-dialog/0.16.0)，MIT | 适合需要 egui 内嵌选择器的宿主，返回选择结果供应用处理。 |
-| 不等高长列表 | [egui_virtual_list 0.13.0](https://docs.rs/crate/egui_virtual_list/0.13.0)，MIT | 内容行高变化时评估。等高日志可先用 egui 的 `ScrollArea::show_rows`。 |
-| 主题 | [egui-shadcn 0.5.0](https://docs.rs/crate/egui-shadcn/0.5.0)、[catppuccin-egui 5.7.0](https://docs.rs/crate/catppuccin-egui/5.7.0) | 前者依赖 egui 0.33，后者的适配最高到 0.33。可参考颜色、间距和控件状态，当前用本库基于 egui `Visuals` 的样式即可。 |
+| Markdown 预览 | [egui_commonmark 0.26.0](https://docs.rs/crate/egui_commonmark/0.26.0)，MIT 或 Apache-2.0 | 优先加。覆盖 README、报告和帮助页。由宿主持有缓存，先提供纯文本预览，按需求启用图片和搜索。 |
+| 文件选择 | [egui-file-dialog 0.16.0](https://docs.rs/crate/egui-file-dialog/0.16.0)，MIT | 优先加。提供打开文件、选目录和保存路径操作，与文件树、通知组成导入导出流程。应用处理选择结果和实际文件读写。 |
+| 表单校验 | [egui_form 0.11.0](https://docs.rs/crate/egui_form/0.11.0)，MIT | 有设置页或参数表单时加入。先提供错误显示与提交样例，业务规则由调用方定义。 |
+| 工作区停靠 | [egui_dock 0.22.0](https://docs.rs/crate/egui_dock/0.22.0)，MIT。 [egui_tiles 0.18.0](https://docs.rs/crate/egui_tiles/0.18.0)，MIT 或 Apache-2.0 | 编辑器风格的分屏和浮动标签优先试 dock。网格和自定义窗格行为可评估 tiles。先明确宿主的窗格 ID 和布局保存方式。 |
+| 日志与不等高列表 | [egui_logger 0.13.1](https://docs.rs/crate/egui_logger/0.13.1)、[egui_virtual_list 0.13.0](https://docs.rs/crate/egui_virtual_list/0.13.0)，MIT | 任务日志可先用宿主提供记录的等高日志面板，确有换行和混合行高时再引入 virtual list。logger 的初始化由宿主控制，因为它注册进程级日志器。 |
+| 响应式布局 | [egui_flex 0.9.0](https://docs.rs/crate/egui_flex/0.9.0)、[egui_taffy 0.16.0](https://docs.rs/crate/egui_taffy/0.16.0)，MIT | 可在工具栏或仪表盘示例先验证。简单行列和换行可试 flex，需要网格时可试 taffy。 |
+| 拖拽排序 | [egui_dnd 0.18.0](https://docs.rs/crate/egui_dnd/0.18.0)，MIT | 优先验证标签或列表的重排。事件携带稳定 ID，宿主更新顺序。 |
+| 图标 | [egui_material_icons 0.9.0](https://docs.rs/crate/egui_material_icons/0.9.0)，MIT | 可用于统一文件树、标签栏和通知图标。宿主按需注册图标字体并保留现有字体配置。 |
+
+主题可参考 `egui-shadcn 0.5.0` 和 `catppuccin-egui 5.7.0`，两者当前发布版对 egui 的适配到 0.33。`modern-egui 0.2.3` 依赖 egui 0.36，`egui-data-table 0.11.0` 依赖 egui 0.35。确认弹窗和双端范围滑块可直接用 egui 0.37 自带的 `Modal` 和 `RangeSlider`。 [egui 0.37 发布说明](https://github.com/emilk/egui/releases/tag/0.37.0) · [来源记录](source-tracking.md)
 
 ## 新增接入约定
 
