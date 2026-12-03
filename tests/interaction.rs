@@ -71,6 +71,58 @@ fn closing_an_inactive_tab_reports_its_stable_id() {
     assert_eq!(event, Some(TabBarEvent::Close(20)));
 }
 
+#[test]
+fn flat_tabs_outline_selection_and_keyboard_focus() {
+    use axeguiponent::TabBarStyle;
+    use egui::{Color32, epaint::Shape};
+
+    let ctx = Context::default();
+    let id = Id::unique("flat-tabs");
+    let selected_border = Color32::from_rgb(16, 108, 224);
+    let focus_border = Color32::from_rgb(213, 121, 18);
+    let tabs = [
+        TabItem {
+            id: 10,
+            label: "First",
+            dirty: false,
+        },
+        TabItem {
+            id: 20,
+            label: "Second",
+            dirty: false,
+        },
+    ];
+    let draw = |events| {
+        let output = ctx.run_ui(input(events), |ui| {
+            let mut style = TabBarStyle::from_ui(ui);
+            style.border = selected_border;
+            style.hover_border = focus_border;
+            TabBar::new(id)
+                .style(style)
+                .flat()
+                .show(ui, &tabs, Some(10));
+        });
+        let count_strokes = |color| {
+            output
+                .shapes
+                .iter()
+                .filter(|shape| matches!(&shape.shape, Shape::Rect(rect) if rect.stroke.color == color && rect.stroke.width > 0.0))
+                .count()
+        };
+        let strokes = (count_strokes(selected_border), count_strokes(focus_border));
+        output.drop_without_applying_deltas();
+        strokes
+    };
+    assert_eq!(draw(vec![]), (1, 0));
+
+    let inactive = id.with(("tab", 20_i32));
+    let position = ctx.read_response(inactive).unwrap().rect.center();
+    assert_eq!(draw(vec![Event::PointerMoved(position)]), (1, 0));
+
+    ctx.memory_mut(|memory| memory.request_focus(inactive));
+    assert_eq!(draw(vec![]), (1, 1));
+}
+
 fn run_palettes(
     ctx: &Context,
     events: Vec<Event>,

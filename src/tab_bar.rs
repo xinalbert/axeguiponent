@@ -1,6 +1,6 @@
 use egui::{
-    Align, Align2, Button, Color32, FontId, Id, Pos2, Role, ScrollArea, Sense, Stroke, StrokeKind,
-    TextStyle, Ui, Vec2, WidgetInfo,
+    Align, Align2, Button, Color32, CornerRadius, FontId, Id, Pos2, Role, ScrollArea, Sense,
+    Stroke, StrokeKind, TextStyle, Ui, Vec2, WidgetInfo,
 };
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -18,6 +18,13 @@ pub enum TabBarEvent<T> {
     Select(T),
     Close(T),
     New,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TabAppearance {
+    Framed,
+    Flat,
+    Connected,
 }
 
 /// Tab dimensions and colors in egui points.
@@ -61,9 +68,9 @@ impl TabBarStyle {
         ui: &mut Ui,
         tab: &TabItem<'_, T>,
         id: Id,
-        height: f32,
         is_active: bool,
         selection_changed: bool,
+        appearance: TabAppearance,
     ) -> Option<TabBarEvent<T>> {
         let color = if is_active {
             self.active_text
@@ -75,7 +82,8 @@ impl TabBarStyle {
             .layout_no_wrap(tab.label.to_owned(), self.font.clone(), color);
         let width = (galley.size().x + 2.0 * self.label_padding + 26.0)
             .clamp(self.min_tab_width.clamp(24.0, 240.0), 240.0);
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+        let (rect, _) =
+            ui.allocate_exact_size(Vec2::new(width, self.height.max(18.0)), Sense::hover());
         let close_width = 20.0;
         let body = rect.with_max_x(rect.right() - close_width);
         let close_rect = rect.with_min_x(body.right());
@@ -86,25 +94,41 @@ impl TabBarStyle {
             WidgetInfo::labeled(Role::Button, true, format!("Close {}", tab.label))
         });
         let hovered = select.hovered() || close.hovered();
-        let border = if hovered || select.has_focus() || close.has_focus() {
-            self.hover_border
+        let focused = select.has_focus() || close.has_focus();
+        let framed = appearance == TabAppearance::Framed;
+        let stroke = if focused || (framed && hovered) {
+            Stroke::new(1.0, self.hover_border)
+        } else if framed || (is_active && appearance == TabAppearance::Flat) {
+            Stroke::new(1.0, self.border)
         } else {
-            self.border
+            Stroke::NONE
         };
         ui.painter().rect(
             rect,
-            if is_active { 3.0 } else { 0.0 },
+            match appearance {
+                TabAppearance::Connected => CornerRadius {
+                    nw: 6,
+                    ne: 6,
+                    ..CornerRadius::ZERO
+                },
+                _ if is_active || !framed => CornerRadius::same(3),
+                _ => CornerRadius::ZERO,
+            },
             if is_active {
                 self.active_fill
+            } else if !framed && hovered {
+                self.button_fill
             } else {
                 self.inactive_fill
             },
-            Stroke::new(1.0, border),
+            stroke,
             StrokeKind::Inside,
         );
         if is_active {
-            ui.painter()
-                .rect_filled(rect.with_max_y(rect.top() + 2.0), 2.0, self.accent);
+            if framed {
+                ui.painter()
+                    .rect_filled(rect.with_max_y(rect.top() + 2.0), 2.0, self.accent);
+            }
             if selection_changed {
                 select.scroll_to_me(Some(Align::Center));
             }
@@ -144,16 +168,33 @@ impl TabBarStyle {
 pub struct TabBar {
     id: Id,
     style: Option<TabBarStyle>,
+    appearance: TabAppearance,
 }
 
 impl TabBar {
     /// Give each tab bar instance a distinct egui ID.
     pub fn new(id: Id) -> Self {
-        Self { id, style: None }
+        Self {
+            id,
+            style: None,
+            appearance: TabAppearance::Framed,
+        }
     }
 
     pub fn style(mut self, style: TabBarStyle) -> Self {
         self.style = Some(style);
+        self
+    }
+
+    /// Outline the selected tab and keyboard focus. Use the button fill on hover.
+    pub fn flat(mut self) -> Self {
+        self.appearance = TabAppearance::Flat;
+        self
+    }
+
+    /// Round the top corners so the active tab can meet a content area below.
+    pub fn connected(mut self) -> Self {
+        self.appearance = TabAppearance::Connected;
         self
     }
 
@@ -164,6 +205,7 @@ impl TabBar {
         tabs: &[TabItem<'_, T>],
         active: Option<T>,
     ) -> Option<TabBarEvent<T>> {
+        let framed = self.appearance == TabAppearance::Framed;
         let style = self.style.unwrap_or_else(|| TabBarStyle::from_ui(ui));
         let height = style.height.max(18.0);
         let active_id = active.map(|id| self.id.with(("tab", id)));
@@ -192,9 +234,14 @@ impl TabBar {
                         for tab in tabs {
                             let id = self.id.with(("tab", tab.id));
                             let is_active = Some(tab.id) == active;
-                            if let Some(tab_event) =
-                                style.show_tab(ui, tab, id, height, is_active, selection_changed)
-                            {
+                            if let Some(tab_event) = style.show_tab(
+                                ui,
+                                tab,
+                                id,
+                                is_active,
+                                selection_changed,
+                                self.appearance,
+                            ) {
                                 event = Some(tab_event);
                             }
                         }
@@ -206,11 +253,29 @@ impl TabBar {
 
             let add = ui
                 .push_id(self.id.with("new"), |ui| {
-                    ui.add_sized(
-                        Vec2::new(new_width, (height - 2.0).max(16.0)),
-                        Button::new("+").fill(style.button_fill),
-                    )
-                    .on_hover_text("New tab")
+                    let button = Button::new("+");
+                    let (button, button_height) = match self.appearance {
+                        TabAppearance::Framed => (button.fill(style.button_fill), height - 2.0),
+                        TabAppearance::Flat => (
+                            button.fill(style.button_fill).stroke(Stroke::NONE),
+                            height - 2.0,
+                        ),
+                        TabAppearance::Connected => (
+                            button.frame_when_inactive(false).stroke(Stroke::NONE),
+                            height - 8.0,
+                        ),
+                    };
+                    let response =
+                        ui.add_sized(Vec2::new(new_width, button_height.max(16.0)), button);
+                    if !framed && response.has_focus() {
+                        ui.painter().rect_stroke(
+                            response.rect,
+                            3.0,
+                            Stroke::new(1.0, style.hover_border),
+                            StrokeKind::Inside,
+                        );
+                    }
+                    response.on_hover_text("New tab")
                 })
                 .inner;
             if add.clicked() {
