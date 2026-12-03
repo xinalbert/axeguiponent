@@ -1,5 +1,5 @@
 use egui::{
-    Align, Align2, Button, Color32, CornerRadius, FontId, Id, Pos2, Role, ScrollArea, Sense,
+    Align, Align2, Button, Color32, CornerRadius, FontId, Id, Pos2, Rect, Role, ScrollArea, Sense,
     Stroke, StrokeKind, TextStyle, Ui, Vec2, WidgetInfo,
 };
 use std::fmt::Debug;
@@ -17,6 +17,7 @@ pub struct TabItem<'a, T> {
 pub enum TabBarEvent<T> {
     Select(T),
     Close(T),
+    Detach(T),
     New,
 }
 
@@ -70,7 +71,7 @@ impl TabBarStyle {
         id: Id,
         is_active: bool,
         selection_changed: bool,
-        appearance: TabAppearance,
+        bar: &TabBar,
     ) -> Option<TabBarEvent<T>> {
         let color = if is_active {
             self.active_text
@@ -87,7 +88,12 @@ impl TabBarStyle {
         let close_width = 20.0;
         let body = rect.with_max_x(rect.right() - close_width);
         let close_rect = rect.with_min_x(body.right());
-        let select = ui.interact(body, id, Sense::click());
+        let sense = if bar.detach_bounds.is_some() {
+            Sense::click_and_drag()
+        } else {
+            Sense::click()
+        };
+        let select = ui.interact(body, id, sense);
         select.widget_info(|| WidgetInfo::selected(Role::Tab, true, is_active, tab.label));
         let close = ui.interact(close_rect, id.with("close"), Sense::click());
         close.widget_info(|| {
@@ -95,6 +101,7 @@ impl TabBarStyle {
         });
         let hovered = select.hovered() || close.hovered();
         let focused = select.has_focus() || close.has_focus();
+        let appearance = bar.appearance;
         let framed = appearance == TabAppearance::Framed;
         let stroke = if focused || (framed && hovered) {
             Stroke::new(1.0, self.hover_border)
@@ -156,6 +163,14 @@ impl TabBarStyle {
 
         if close.clicked() {
             Some(TabBarEvent::Close(tab.id))
+        } else if select.drag_stopped_by(egui::PointerButton::Primary)
+            && bar.detach_bounds.is_some_and(|bounds| {
+                select
+                    .interact_pointer_pos()
+                    .is_some_and(|position| !bounds.contains(position))
+            })
+        {
+            Some(TabBarEvent::Detach(tab.id))
         } else if select.clicked() {
             Some(TabBarEvent::Select(tab.id))
         } else {
@@ -169,6 +184,7 @@ pub struct TabBar {
     id: Id,
     style: Option<TabBarStyle>,
     appearance: TabAppearance,
+    detach_bounds: Option<Rect>,
 }
 
 impl TabBar {
@@ -178,6 +194,7 @@ impl TabBar {
             id,
             style: None,
             appearance: TabAppearance::Framed,
+            detach_bounds: None,
         }
     }
 
@@ -198,15 +215,24 @@ impl TabBar {
         self
     }
 
+    /// Emit a detach event when a primary drag ends outside these screen bounds.
+    pub fn detach_outside(mut self, bounds: Rect) -> Self {
+        self.detach_bounds = Some(bounds);
+        self
+    }
+
     /// Render inside the caller's layout and return at most one action.
     pub fn show<T: Copy + Eq + Hash + Debug>(
-        self,
+        mut self,
         ui: &mut Ui,
         tabs: &[TabItem<'_, T>],
         active: Option<T>,
     ) -> Option<TabBarEvent<T>> {
         let framed = self.appearance == TabAppearance::Framed;
-        let style = self.style.unwrap_or_else(|| TabBarStyle::from_ui(ui));
+        let style = self
+            .style
+            .take()
+            .unwrap_or_else(|| TabBarStyle::from_ui(ui));
         let height = style.height.max(18.0);
         let active_id = active.map(|id| self.id.with(("tab", id)));
         let selection_changed = ui.ctx().data_mut(|data| {
@@ -234,14 +260,9 @@ impl TabBar {
                         for tab in tabs {
                             let id = self.id.with(("tab", tab.id));
                             let is_active = Some(tab.id) == active;
-                            if let Some(tab_event) = style.show_tab(
-                                ui,
-                                tab,
-                                id,
-                                is_active,
-                                selection_changed,
-                                self.appearance,
-                            ) {
+                            if let Some(tab_event) =
+                                style.show_tab(ui, tab, id, is_active, selection_changed, &self)
+                            {
                                 event = Some(tab_event);
                             }
                         }

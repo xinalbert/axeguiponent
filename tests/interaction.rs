@@ -72,6 +72,53 @@ fn closing_an_inactive_tab_reports_its_stable_id() {
 }
 
 #[test]
+fn tab_drag_only_detaches_on_release_outside_the_bar() {
+    let ctx = Context::default();
+    let id = Id::unique("detach-tabs");
+    let tabs = [
+        TabItem {
+            id: 10,
+            label: "First",
+            dirty: false,
+        },
+        TabItem {
+            id: 20,
+            label: "Second",
+            dirty: true,
+        },
+    ];
+    let bounds = Rect::from_min_max(Pos2::ZERO, pos2(800.0, 55.0));
+    let frame = |events| {
+        let mut action = None;
+        run_frame(&ctx, events, |ui| {
+            action = TabBar::new(id)
+                .detach_outside(bounds)
+                .show(ui, &tabs, Some(10))
+                .or(action);
+        });
+        action
+    };
+    frame(vec![]);
+    let body = ctx
+        .read_response(id.with(("tab", 20_i32)))
+        .unwrap()
+        .rect
+        .center();
+    let outside = body + vec2(0.0, 100.0);
+    assert_eq!(frame(pointer(body, true)), None);
+    assert_eq!(frame(vec![Event::PointerMoved(outside)]), None);
+    assert_eq!(
+        frame(pointer(outside, false)),
+        Some(TabBarEvent::Detach(20))
+    );
+    assert_eq!(frame(pointer(body, true)), None);
+    assert_eq!(frame(vec![Event::PointerMoved(outside)]), None);
+    assert_eq!(frame(pointer(body, false)), None);
+    assert_eq!(frame(pointer(body, true)), None);
+    assert_eq!(frame(pointer(body, false)), Some(TabBarEvent::Select(20)));
+}
+
+#[test]
 fn flat_tabs_outline_selection_and_keyboard_focus() {
     use axeguiponent::TabBarStyle;
     use egui::{Color32, epaint::Shape};

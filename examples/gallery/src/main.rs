@@ -118,7 +118,7 @@ impl Gallery {
                     }
                 }
             }
-            None => {}
+            Some(TabBarEvent::Detach(_)) | None => {}
         }
     }
 
