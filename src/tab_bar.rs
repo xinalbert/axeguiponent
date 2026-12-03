@@ -81,13 +81,18 @@ impl TabBarStyle {
         let galley = ui
             .painter()
             .layout_no_wrap(tab.label.to_owned(), self.font.clone(), color);
-        let width = (galley.size().x + 2.0 * self.label_padding + 26.0)
+        let trailing_width = if bar.show_controls || tab.dirty {
+            20.0
+        } else {
+            0.0
+        };
+        let width = (galley.size().x + 2.0 * self.label_padding + trailing_width + 6.0)
             .clamp(self.min_tab_width.clamp(24.0, 240.0), 240.0);
         let (rect, _) =
             ui.allocate_exact_size(Vec2::new(width, self.height.max(18.0)), Sense::hover());
-        let close_width = 20.0;
-        let body = rect.with_max_x(rect.right() - close_width);
-        let close_rect = rect.with_min_x(body.right());
+        let label_rect = rect.with_max_x(rect.right() - trailing_width);
+        let body = if bar.show_controls { label_rect } else { rect };
+        let trailing_rect = rect.with_min_x(label_rect.right());
         let sense = if bar.detach_bounds.is_some() {
             Sense::click_and_drag()
         } else {
@@ -95,12 +100,16 @@ impl TabBarStyle {
         };
         let select = ui.interact(body, id, sense);
         select.widget_info(|| WidgetInfo::selected(Role::Tab, true, is_active, tab.label));
-        let close = ui.interact(close_rect, id.with("close"), Sense::click());
-        close.widget_info(|| {
-            WidgetInfo::labeled(Role::Button, true, format!("Close {}", tab.label))
+        let close = bar.show_controls.then(|| {
+            let response = ui.interact(trailing_rect, id.with("close"), Sense::click());
+            response.widget_info(|| {
+                WidgetInfo::labeled(Role::Button, true, format!("Close {}", tab.label))
+            });
+            response
         });
-        let hovered = select.hovered() || close.hovered();
-        let focused = select.has_focus() || close.has_focus();
+        let close_hovered = close.as_ref().is_some_and(egui::Response::hovered);
+        let hovered = select.hovered() || close_hovered;
+        let focused = select.has_focus() || close.as_ref().is_some_and(egui::Response::has_focus);
         let appearance = bar.appearance;
         let framed = appearance == TabAppearance::Framed;
         let stroke = if focused || (framed && hovered) {
@@ -145,23 +154,25 @@ impl TabBarStyle {
             rect.center().y - galley.size().y / 2.0,
         );
         ui.painter()
-            .with_clip_rect(body)
+            .with_clip_rect(label_rect)
             .galley(text_pos, galley, color);
-        ui.painter().text(
-            close_rect.center(),
-            Align2::CENTER_CENTER,
-            if tab.dirty { "●" } else { "×" },
-            self.font.clone(),
-            if tab.dirty {
-                self.accent
-            } else if close.hovered() {
-                self.active_text
-            } else {
-                self.inactive_text
-            },
-        );
+        if bar.show_controls || tab.dirty {
+            ui.painter().text(
+                trailing_rect.center(),
+                Align2::CENTER_CENTER,
+                if tab.dirty { "●" } else { "×" },
+                self.font.clone(),
+                if tab.dirty {
+                    self.accent
+                } else if close_hovered {
+                    self.active_text
+                } else {
+                    self.inactive_text
+                },
+            );
+        }
 
-        if close.clicked() {
+        if close.as_ref().is_some_and(egui::Response::clicked) {
             Some(TabBarEvent::Close(tab.id))
         } else if select.drag_stopped_by(egui::PointerButton::Primary)
             && bar.detach_bounds.is_some_and(|bounds| {
@@ -179,12 +190,13 @@ impl TabBarStyle {
     }
 }
 
-/// A horizontally scrolling tab list with an add button.
+/// A horizontally scrolling tab list with optional document controls.
 pub struct TabBar {
     id: Id,
     style: Option<TabBarStyle>,
     appearance: TabAppearance,
     detach_bounds: Option<Rect>,
+    show_controls: bool,
 }
 
 impl TabBar {
@@ -195,6 +207,7 @@ impl TabBar {
             style: None,
             appearance: TabAppearance::Framed,
             detach_bounds: None,
+            show_controls: true,
         }
     }
 
@@ -218,6 +231,12 @@ impl TabBar {
     /// Emit a detach event when a primary drag ends outside these screen bounds.
     pub fn detach_outside(mut self, bounds: Rect) -> Self {
         self.detach_bounds = Some(bounds);
+        self
+    }
+
+    /// Hide the close and add buttons for a fixed set of tabs.
+    pub fn without_document_controls(mut self) -> Self {
+        self.show_controls = false;
         self
     }
 
@@ -247,8 +266,12 @@ impl TabBar {
 
         ui.horizontal(|ui| {
             let new_width = 28.0;
-            let list_width =
-                (ui.available_width() - new_width - ui.spacing().item_spacing.x).max(0.0);
+            let controls_width = if self.show_controls {
+                new_width + ui.spacing().item_spacing.x
+            } else {
+                0.0
+            };
+            let list_width = (ui.available_width() - controls_width).max(0.0);
             let event = ScrollArea::horizontal()
                 .id_salt(self.id.with("scroll"))
                 .auto_shrink([true, true])
@@ -272,6 +295,9 @@ impl TabBar {
                 })
                 .inner;
 
+            if !self.show_controls {
+                return event;
+            }
             let add = ui
                 .push_id(self.id.with("new"), |ui| {
                     let button = Button::new("+");

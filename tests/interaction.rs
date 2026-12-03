@@ -72,6 +72,34 @@ fn closing_an_inactive_tab_reports_its_stable_id() {
 }
 
 #[test]
+fn fixed_tabs_can_be_selected_without_document_controls() {
+    let ctx = Context::default();
+    let id = Id::unique("fixed-tabs");
+    let tabs = [TabItem {
+        id: 20,
+        label: "User Settings",
+        dirty: true,
+    }];
+    let frame = |events| {
+        let mut action = None;
+        run_frame(&ctx, events, |ui| {
+            action = TabBar::new(id)
+                .without_document_controls()
+                .show(ui, &tabs, Some(20))
+                .or(action);
+        });
+        action
+    };
+    frame(vec![]);
+    let tab_id = id.with(("tab", 20_i32));
+    assert!(ctx.read_response(tab_id.with("close")).is_none());
+    let rect = ctx.read_response(tab_id).unwrap().rect;
+    let pos = pos2(rect.right() - 10.0, rect.center().y);
+    frame(pointer(pos, true));
+    assert_eq!(frame(pointer(pos, false)), Some(TabBarEvent::Select(20)));
+}
+
+#[test]
 fn tab_drag_only_detaches_on_release_outside_the_bar() {
     let ctx = Context::default();
     let id = Id::unique("detach-tabs");
